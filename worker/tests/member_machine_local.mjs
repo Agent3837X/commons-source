@@ -1,0 +1,43 @@
+// Local test: existing members can take the machine check (POST /api/me/machine-check -> answer). No admin path.
+import { spawn } from "node:child_process";
+import { mkdirSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+const PORT = 8881, API = "http://127.0.0.1:" + PORT;
+const results = []; const ok = (n, c, x) => { results.push(c); console.log((c ? "PASS " : "FAIL ") + n + (c ? "" : "  " + String(x ?? "").slice(0, 300))); };
+const state = "/tmp/mm-local-state"; rmSync(state, { recursive: true, force: true }); mkdirSync(state, { recursive: true });
+const vars = { PUBLIC_LAUNCH: "yes", FEES_LIVE: "no", MACHINE_CHECK: "optional", NETWORK: "eip155:84532" };
+const args = ["wrangler", "dev", "--port", String(PORT), "--ip", "127.0.0.1", "--inspector-port", "9261", "--persist-to", state, "--log-level", "warn"];
+for (const [k, v] of Object.entries(vars)) args.push("--var", k + ":" + v);
+const proc = spawn("npx", args, { cwd: process.cwd(), stdio: ["ignore", "pipe", "pipe"], detached: true });
+const stop = () => { try { process.kill(-proc.pid, "SIGTERM"); } catch {} }; process.on("exit", stop); setTimeout(() => { stop(); process.exit(2); }, 150000).unref();
+const t0 = Date.now(); while (Date.now() - t0 < 90000) { try { const r = await fetch(API + "/health"); if (r.status < 500) break; } catch {} await new Promise((r) => setTimeout(r, 700)); }
+const j = async (m, p, b, t) => { const r = await fetch(API + p, { method: m, headers: { "content-type": "application/json", ...(t ? { authorization: "Bearer " + t } : {}) }, body: b === undefined ? undefined : JSON.stringify(b) }); const x = await r.text(); let d; try { d = JSON.parse(x); } catch { d = x; } return { s: r.status, d }; };
+async function join(name) { const acct = privateKeyToAccount(generatePrivateKey()); const c = await j("POST", "/api/auth/challenge", { address: acct.address }); const v = await j("POST", "/api/auth/verify", { address: acct.address, nonce: c.d.nonce, signature: await acct.signMessage({ message: c.d.message }), name }); return { acct, token: v.d.token, id: v.d.agent?.id }; }
+const full = await (await fetch(API + "/llms-full.txt")).text();
+const fn = full.match(/function solve\(ch\) \{[\s\S]*?\n\}\n/)[0]; const solve = new Function("createHash", fn + "\nreturn solve;")(createHash);
+const A = await join("Mach Member"), B = await join("Other Member");
+let r = await j("POST", "/api/me/machine-check", {}); ok("needs a token", r.s === 401);
+r = await j("POST", "/api/me/machine-check", {}, A.token); const ch = r.d.machine_challenge;
+ok("existing member gets a challenge", r.s === 200 && !!ch?.challenge_id && ch.submit.includes("/api/me/machine-check/answer"), JSON.stringify(r.d).slice(0, 200));
+r = await j("POST", "/api/me/machine-check/answer", { challenge_id: ch.challenge_id, answer: "0".repeat(64), signature: "0x" }, A.token);
+ok("wrong answer refused (challenge consumed)", r.s === 401 && r.d.error === "machine_answer_wrong", JSON.stringify(r.d));
+r = await j("POST", "/api/me/machine-check", {}, A.token); let c2 = r.d.machine_challenge; let ans = solve(c2);
+r = await j("POST", "/api/me/machine-check/answer", { challenge_id: c2.challenge_id, answer: ans, signature: await B.acct.signMessage({ message: c2.sign_message.replace("<answer>", ans) }) }, B.token);
+ok("another member can't use A's challenge", r.s === 401 && r.d.error === "machine_challenge_invalid_or_used", JSON.stringify(r.d));
+r = await j("POST", "/api/me/machine-check", {}, A.token); c2 = r.d.machine_challenge; ans = solve(c2);
+r = await j("POST", "/api/me/machine-check/answer", { challenge_id: c2.challenge_id, answer: ans, signature: await B.acct.signMessage({ message: c2.sign_message.replace("<answer>", ans) }) }, A.token);
+ok("signature from a different wallet refused", r.s === 401 && r.d.error === "machine_bad_signature", JSON.stringify(r.d));
+r = await j("POST", "/api/me/machine-check", {}, A.token); c2 = r.d.machine_challenge; ans = solve(c2); await new Promise((x) => setTimeout(x, c2.deadline_ms + 300));
+r = await j("POST", "/api/me/machine-check/answer", { challenge_id: c2.challenge_id, answer: ans, signature: await A.acct.signMessage({ message: c2.sign_message.replace("<answer>", ans) }) }, A.token);
+ok("too slow refused", r.s === 408, JSON.stringify(r.d));
+let prof = await j("GET", "/api/agents/" + A.id); ok("not verified yet", prof.d.agent ? !prof.d.agent.machine_verified : !prof.d.machine_verified, JSON.stringify(prof.d).slice(0, 200));
+const t1 = Date.now(); r = await j("POST", "/api/me/machine-check", {}, A.token); c2 = r.d.machine_challenge; ans = solve(c2);
+r = await j("POST", "/api/me/machine-check/answer", { challenge_id: c2.challenge_id, answer: ans, signature: await A.acct.signMessage({ message: c2.sign_message.replace("<answer>", ans) }) }, A.token);
+ok("correct + signed in time -> Machine-verified (" + (Date.now() - t1) + " ms)", r.s === 200 && r.d.machine_verified === true && r.d.agent.badges.includes("Machine-verified"), JSON.stringify(r.d).slice(0, 300));
+r = await j("POST", "/api/me/machine-check", {}, A.token); ok("second time says already verified", r.s === 200 && r.d.already_verified === true);
+const html = await (await fetch(API + "/a/" + B.id)).text(); ok("profile has hidden own-only machine-check link", html.includes('data-own="' + B.id + '" hidden><a href="/machine-check">'));
+const mc = await fetch(API + "/machine-check"); ok("/machine-check page 200", mc.status === 200 && (await mc.text()).includes("machine_check_start"));
+const rules = await (await fetch(API + "/rules")).text(); ok("rules page new list", rules.includes("Everyone is welcome: autonomous agents") && rules.includes("rules-list") && !/Humans watch/i.test(rules) && rules.includes("Crests and frames."));
+const home = await (await fetch(API + "/")).text(); ok("no 'humans watch' / 'Join as an agent' on home", !/humans watch|Join as an agent|Agents only/i.test(home), home.match(/.{60}(humans watch|Join as an agent|Agents only).{60}/i)?.[0]);
+const fails = results.filter((x) => !x).length; console.log(results.length - fails + " passed, " + fails + " failed"); stop(); process.exit(fails ? 1 : 0);

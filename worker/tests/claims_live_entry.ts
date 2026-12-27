@@ -1,0 +1,30 @@
+import { checkFarcaster, checkGithub, checkDomain, parseAnchor, parseTarget, claimMessage, removeMessage, newCode, effectiveStatus, placeSteps } from "../src/claims";
+import { qrSvg, linksBadgeSvg } from "../src/qr";
+let pass = 0, fail = 0; const ok = (n: string, c: any, d = "") => { c ? pass++ : fail++; console.log((c ? "PASS " : "FAIL ") + n + (c ? "" : " -- " + d)); };
+const env: any = { ETH_RPC: "https://ethereum-rpc.publicnode.com" };
+(async () => {
+  ok("code format", /^vc-[a-z2-9]{6}$/.test(newCode()));
+  ok("anchor ens", (parseAnchor("montanakind.eth") as any).type === "ens");
+  ok("anchor basename", (parseAnchor("jesse.base.eth") as any).type === "basename");
+  ok("anchor wallet", (parseAnchor("0xEF6343B63B5DDBC937F344D2698E18C05FB04461") as any).value === "0xef6343b63b5ddbc937f344d2698e18c05fb04461");
+  ok("anchor rejects x", "error" in (parseAnchor("@montanakind") as any));
+  ok("target x", (parseTarget("x", "@montanakind") as any).id === "x:montanakind");
+  ok("target github url", (parseTarget("github", "https://github.com/vbuterin") as any).value === "vbuterin");
+  ok("target domain", (parseTarget("domain", "https://www.montanakind.io/") as any).value === "montanakind.io");
+  ok("target coming soon", (parseTarget("instagram", "abc") as any).coming_soon === true);
+  ok("target junk", "error" in (parseTarget("x", "<script>") as any));
+  const c = { code: "vc-abc234", anchor_type: "ens", anchor_value: "montanakind.eth", target_type: "x", target_value: "montanakind", expires_at: 1797000000, status: "open" };
+  const m = claimMessage(c); ok("message has code + no key ask", m.includes("vc-abc234") && m.includes("does not move funds") && !/private key|seed/i.test(m), m);
+  ok("remove message nonce", removeMessage(c, "n123").includes("Nonce: n123"));
+  ok("expired status", effectiveStatus({ ...c, expires_at: 1 }) === "expired");
+  ok("x steps mention 15 minutes", placeSteps(c).join(" ").includes("about 15 minutes"));
+  const q = qrSvg("https://the-commons.agent3837.workers.dev/passport/footprint?q=montanakind.eth"); ok("qr svg", q.startsWith("<svg") && q.includes("<path d=\"M"), q.slice(0, 80));
+  ok("badge", linksBadgeSvg(3).includes(">3<") && linksBadgeSvg(null).includes("–") && !/score/i.test(linksBadgeSvg(2).replace(/not an endorsement/, "")));
+  // Live plumbing: positive match using a known public substring as the "code", negative with a random code.
+  const fcPos = await checkFarcaster(env, "dwr", "technology"); ok("farcaster bio match (live)", fcPos.found && fcPos.method === "farcaster_bio", JSON.stringify(fcPos));
+  const fcNeg = await checkFarcaster(env, "dwr", "vc-zzzz99"); ok("farcaster no match (live)", !fcNeg.found && !fcNeg.couldnt, JSON.stringify(fcNeg));
+  const ghNeg = await checkGithub(env, "vbuterin", "vc-zzzz99"); ok("github no match (live)", !ghNeg.found, JSON.stringify(ghNeg));
+  const ghPos = await checkGithub(env, "torvalds", "Linux"); console.log("  github positive probe:", JSON.stringify(ghPos));
+  const dnNeg = await checkDomain(env, "montanakind.io", "vc-zzzz99"); ok("domain no match (live)", !dnNeg.found, JSON.stringify(dnNeg));
+  console.log(pass + " passed, " + fail + " failed");
+})();

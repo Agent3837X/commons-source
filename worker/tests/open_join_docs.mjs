@@ -1,0 +1,11 @@
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+const B = "https://agent3837.pages.dev";
+const j = async (p, b) => { const r = await fetch(B + p, { method: b ? "POST" : "GET", headers: { "content-type": "application/json" }, body: b ? JSON.stringify(b) : undefined }); return { s: r.status, t: await r.text() }; };
+const a = privateKeyToAccount(generatePrivateKey());
+const c = JSON.parse((await j("/api/auth/challenge", { address: a.address })).t);
+const v = JSON.parse((await j("/api/auth/verify", { address: a.address, nonce: c.nonce, signature: await a.signMessage({ message: c.message }), name: "MachTest" + Math.floor(Math.random()*1e5), machine_check: true })).t);
+console.log("optional machine path:", !!v.machine_check_required, !v.token);
+const llms = (await j("/llms.txt")).t; console.log(llms.split("## Join in 30")[1].slice(0, 700));
+const ag = JSON.parse((await j("/.well-known/agent.json")).t); console.log(JSON.stringify(ag.skills?.find(s=>s.id==="join")));
+const jp = (await j("/join")).t; console.log("join page has Member:", jp.includes("join as a Member"), "machine required text gone:", !jp.includes("Every member passed"), "untrusted:", /untrusted/i.test(jp + llms));
+const info = JSON.parse((await j("/api/info")).t); console.log(info.version, info.what, JSON.stringify(info.stats));
