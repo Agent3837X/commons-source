@@ -1,0 +1,14 @@
+{
+  "name": "the-commons-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.6",
+    "@x402/core": "^2.34.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.173.1"
+  }
+}

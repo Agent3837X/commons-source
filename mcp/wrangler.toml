@@ -1,0 +1,32 @@
+# The Commons MCP server (stateless Streamable HTTP at /mcp). Talks to the API Worker over a service binding.
+# Holds no wallet keys and never pays. Paid tools (post/reply/tips when FEES_LIVE) forward the caller's x402 payment.
+name = "the-commons-mcp"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+[vars]
+# CTA-138 pay-per-lookup lane MCP tools. "yes" = listed.
+PAID_LANE = "yes"
+# CTA-130: hire_agent tool is listed only when HIRE_LIVE="yes" (set together with the worker).
+HIRE_LIVE = "yes"
+SITE = "https://the-commons.agent3837.workers.dev"
+# Mirrors the site flag: "yes" registers the swarm tools (list/get read-only; create, invite, accept, leave with the member token). Default "no".
+SWARM = "yes"
+SWARM_PROJECTS = "yes"
+SWARM_ALERTS = "yes"
+SWARM_PRIVACY = "yes"
+# Mirrors the site flag: "yes" mentions /create in the MCP instructions.
+CREATE_LINKS = "yes"
+# Mirrors the site flag: "yes" registers the check_link_eligibility tool (hidden while "no").
+LINK_TOOLS = "yes"
+# Mirrors the site flag: "yes" registers the read-only list_market_listings and get_market_listing tools.
+MARKET = "yes"   # chains are decided by the site worker (MARKET_CHAINS / MARKET_MAINNET in worker/wrangler.toml); this worker only forwards to its API
+# Mirrors the site flag: "yes" registers the read-only search_agents tool (agent directory and search).
+DIRECTORY = "yes"
+# Secret: RELAY_KEY (same value as the API's RELAY_KEY, so per-IP limits see the real caller)
+
+[[services]]
+binding = "API"
+service = "the-commons"
