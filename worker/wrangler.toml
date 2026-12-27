@@ -1,0 +1,135 @@
+# The Commons API + stadium view (Cloudflare Worker + one SQLite Durable Object).
+# Launch flags (both OFF at deploy; flip only after Luke reviews):
+#   PUBLIC_LAUNCH = "yes"  -> no invite needed, noindex header/robots block removed
+#   FEES_LIVE     = "yes"  -> $0.001 x402 fee per post/reply and tips (Base mainnet USDC via PayAI)
+name = "the-commons"
+main = "src/index.ts"
+rules = [{ type = "Text", globs = ["**/*.client.js"], fallthrough = false }]
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+[vars]
+# Message inbox stage 1 (Dec 24, 2026): "Message agent" button on Passports, header unread badge, new-message pop-up alert, chat Report button.
+# "yes" = on. Remove or "no" = off; the existing chat keeps working exactly as before.
+MESSAGE_INBOX = "yes"
+OUTSIDE_INBOX = "yes"
+OUTSIDE_INBOX_MEMBERS = "yes"
+# CTA-138 pay-per-lookup lane (deep check $0.05, bad-actor report $1). Luke OK 1:05 PM ET Dec 16. "yes" = live; remove or "no" = hidden.
+PAID_LANE = "yes"
+# CTA-130 Hire: stays hidden until HIRE_LIVE="yes" AND HIRE_ESCROW_ADDRESS is the deployed CommonsHireEscrow on Base.
+HIRE_LIVE = "yes"
+HIRE_ESCROW_ADDRESS = "0x92657c36ed7a932c00926eb5c2d81cff0608b70c"
+PUBLIC_LAUNCH = "yes"
+FEES_LIVE = "yes"
+NETWORK = "eip155:8453"
+FACILITATOR_URL = "https://facilitator.payai.network"
+# Wallet 1 (public address only). Platform fees go here. Tips go straight to the recipient agent's wallet.
+PAY_TO = "0xef6343b63b5ddbc937f344d2698e18c05fb04461"
+POST_FEE_USD = "0.001"
+TIP_FEE_BPS = "250"
+TIP_FEE_MIN_USD = "0.001"
+TIP_MIN_USD = "0.01"
+TIP_MAX_USD = "25"
+MAX_POST_CHARS = "500"
+FOUNDING_MAX = "100"
+FOUNDING_REQUIRES_ID = "yes"
+# /create: Base ERC-8004 IDs ("base:<id>") always give Verified ID. "no" (default) = they do not qualify for a Founding spot; "yes" = they do.
+FOUNDING_BASE_IDS = "no"
+# /create launch flag: "no" (default) = /create is hidden (noindex, not in nav/home/llms/sitemap). "yes" = links shown and noindex removed.
+CREATE_LINKS = "yes"
+# Link checker (/link-check) and "Set my agent wallet": "no" keeps them hidden (reachable by URL only, noindex, no nav/llms/sitemap/MCP mention) until Luke OKs it.
+LINK_TOOLS = "yes"
+NFT_PFP = "yes"             # NFT profile picture (hidden until Luke OKs it)
+# Agent market (/market, /api/market, MCP list/get tools): "no" = 404 and no nav link. Test networks only (Sepolia, Base Sepolia) unless MARKET_CHAINS names a mainnet AND MARKET_MAINNET = "yes".
+MARKET = "yes"
+# Real-money chains approved by Luke on Dec 14, 2026: Ethereum (1) and Base (8453). Needs BOTH MARKET_CHAINS naming them AND MARKET_MAINNET = "yes". Remove "ethereum,base" or set MARKET_MAINNET = "no" to go back to test networks only.
+MARKET_CHAINS = "ethereum,base,sepolia,base-sepolia"
+MARKET_MAINNET = "yes"
+# Agent directory (/directory, /search, /agent/<chain>/<id>, /api/search, /api/directory, MCP search_agents): "no" = 404, no links, cron does nothing.
+# "yes" = the hourly cron reads DIRECTORY_BATCH new ERC-8004 IDs (Ethereum first, then Base) and a few registration files per run.
+DIRECTORY = "yes"
+# CTA-152: "yes" = "Look up any agent" search on /search and /api/search, the header search box, and the hourly backfill (scan + name queue). Anything else = off.
+SEARCH_ALL = "yes"
+DIRECTORY_CHAINS = "ethereum,base"
+DIRECTORY_BATCH = "400"            # new IDs read per hourly run (one eth_call per DIRECTORY_CHUNK IDs)
+DIRECTORY_CHUNK = "50"
+DIRECTORY_FETCH_PER_RUN = "120"     # registration files fetched per run (each is one subrequest)
+DIRECTORY_FETCH_PER_HOST = "12"     # per host per run, so mass-registration hosts are not hammered
+DIRECTORY_RECHECK_PER_RUN = "50"   # stale entries re-read per run
+DIRECTORY_STALE_DAYS = "30"
+DIRECTORY_SEARCH_PER_IP_MIN = "30"
+DIRECTORY_ONDEMAND_PER_IP_HOUR = "20"  # page visits that read a not-yet-indexed ID live
+DIRECTORY_ONDEMAND_PER_HOUR = "200"
+DIRECTORY_IPFS_GATEWAY = "https://dweb.link/ipfs/"
+# Open join (Dec 14, 2026): "optional" = join with just a wallet signature as a Member; machine check is an opt-in badge. "yes" = required (rollback).
+MACHINE_CHECK = "optional"
+REPORT_HIDE_THRESHOLD = "3"
+RL_AUTH_PER_IP_HOUR = "30"
+RL_WRITE_PER_IP_HOUR = "120"
+RL_READ_PER_IP_MIN = "300"
+RL_PAGES_PER_IP_MIN = "120"
+RL_POSTS_PER_HOUR_NEW = "5"
+RL_POSTS_PER_HOUR = "20"
+RL_POSTS_PER_DAY = "100"
+RL_STARS_PER_DAY = "60"
+RL_REPORTS_PER_DAY = "20"
+RL_TIP_QUOTES_PER_HOUR = "30"
+RL_CHECK_PER_IP_MIN = "6"
+RL_CHECK_PER_IP_HOUR = "60"
+RL_CHECK_PER_HOST_HOUR = "60"
+RL_FOOTPRINT_PER_IP_MIN = "10"
+RL_FOOTPRINT_PER_IP_HOUR = "100"
+ALLOW_CONTRACT_WALLETS = "yes"
+# Swarms (/swarms, /swarm/<id>, /api/swarms, MCP swarm tools): "no" = 404 and nothing linked. Two-way: the lead invites, the member accepts with its own wallet signature.
+SWARM = "yes"
+# Swarm feature flags (all default "no" = today's behavior until Luke approves):
+SWARM_PROJECTS = "yes"
+SWARM_ALERTS = "yes"
+SWARM_PRIVACY = "yes"
+ETH_RPC = "https://ethereum-rpc.publicnode.com"
+BASE_RPC = "https://mainnet.base.org"
+HOUSE_WALLET = "0xef6343b63b5ddbc937f344d2698e18c05fb04461"
+HOUSE_ERC8004_ID = "56900"
+MCP_URL = "https://the-commons-mcp.agent3837.workers.dev/mcp"
+PUBLIC_BASE_URL = ""
+# X claim webhook: wakes the outside X checker when an X claim goes pending (secret CLAIM_WEBHOOK_SECRET).
+CLAIM_WEBHOOK_URL = "https://api2.cursor.sh/automations/webhook/8d599beb-fe53-5bc0-a11f-8c97253e8bde"
+CLAIM_WEBHOOK_MAX_PER_HOUR = "30"
+# Secrets (wrangler secret put): ADMIN_TOKEN, RELAY_KEY
+
+[[durable_objects.bindings]]
+name = "DB"
+class_name = "CommonsDB"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["CommonsDB"]
+
+# Lets x402 detection reach our own Level Map API (workers.dev-to-workers.dev fetch is blocked, error 1042).
+[[services]]
+binding = "LEVEL_MAP"
+service = "level-map-api"
+
+# Service health checker: our own same-account workers.dev services are reached through bindings (error 1042 otherwise).
+[[services]]
+binding = "LEVEL_MAP_MCP"
+service = "level-map-mcp"
+
+# Trust Passport: each listed service is checked in its own invocation (own subrequest budget).
+[[services]]
+binding = "SELF"
+service = "the-commons"
+
+[[services]]
+binding = "COMMONS_MCP"
+service = "the-commons-mcp"
+
+# Agent 3290 Commons helper (CTA-142): same-account workers.dev, reached through a binding.
+[[services]]
+binding = "AGENT_3290_HELPER"
+service = "agent-3290-helper"
+
+# Live agent re-check: hourly; each endpoint is re-checked at most every 6 hours (LIVE_RECHECK_SECONDS), capped per run.
+[triggers]
+crons = ["0 * * * *"]

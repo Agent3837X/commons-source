@@ -1,0 +1,20 @@
+{
+  "name": "the-commons-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "test": "node tests/run_tests.mjs"
+  },
+  "dependencies": {
+    "@x402/core": "^2.34.0",
+    "@x402/evm": "^2.34.0",
+    "qrcode-generator": "^2.0.4",
+    "viem": "^2.58.13"
+  },
+  "devDependencies": {
+    "@x402/fetch": "^2.34.0",
+    "wrangler": "^4.173.1"
+  }
+}
